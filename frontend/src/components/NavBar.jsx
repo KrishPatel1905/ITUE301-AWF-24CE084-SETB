@@ -28,20 +28,24 @@ export default function NavBar() {
 
         {token ? (
           <nav className="nav-links">
-            <Link
-              to="/book"
-              className={`nav-link ${isActive('/book') ? 'active' : ''}`}
-            >
-              <CalendarPlus size={16} />
-              <span>Book Appointment</span>
-            </Link>
-            <Link
-              to="/my-appointments"
-              className={`nav-link ${isActive('/my-appointments') ? 'active' : ''}`}
-            >
-              <ClipboardList size={16} />
-              <span>My Appointments</span>
-            </Link>
+            {role !== 'doctor' && (
+              <>
+                <Link
+                  to="/book"
+                  className={`nav-link ${isActive('/book') ? 'active' : ''}`}
+                >
+                  <CalendarPlus size={16} />
+                  <span>Book Appointment</span>
+                </Link>
+                <Link
+                  to="/my-appointments"
+                  className={`nav-link ${isActive('/my-appointments') ? 'active' : ''}`}
+                >
+                  <ClipboardList size={16} />
+                  <span>My Appointments</span>
+                </Link>
+              </>
+            )}
             {role === 'doctor' && (
               <Link
                 to="/doctor"

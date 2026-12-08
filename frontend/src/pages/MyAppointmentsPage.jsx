@@ -10,7 +10,7 @@ const STATUS_OPTIONS = ['All', 'booked', 'checked-in', 'in-consultation', 'compl
 const VISIT_TYPE_OPTIONS = ['All', 'in-person', 'video'];
 
 export default function MyAppointmentsPage() {
-  const { token, logout } = useAuth();
+  const { token, role, logout } = useAuth();
   const navigate = useNavigate();
 
   const [appointments, setAppointments] = useState([]);
@@ -21,6 +21,10 @@ export default function MyAppointmentsPage() {
   const [visitTypeFilter, setVisitTypeFilter] = useState('All');
 
   useEffect(() => {
+    if (role === 'doctor') {
+      navigate('/doctor', { replace: true });
+      return;
+    }
     let active = true;
 
     async function fetchAppointments() {

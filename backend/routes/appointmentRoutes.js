@@ -92,6 +92,23 @@ router.post(
   }
 );
 
+// GET /api/v1/appointments (Doctor - list all appointments)
+router.get('/', authGuard, authorize('doctor'), async (req, res, next) => {
+  try {
+    const appointments = await Appointment.find()
+      .sort({ date: -1 })
+      .populate('patientId', 'name phone')
+      .populate('doctorId', 'name specialization');
+
+    return res.status(200).json({
+      success: true,
+      appointments,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // GET /api/v1/appointments/my (Patient)
 router.get('/my', authGuard, authorize('patient'), async (req, res, next) => {
   try {
@@ -108,7 +125,7 @@ router.get('/my', authGuard, authorize('patient'), async (req, res, next) => {
   }
 });
 
-// PATCH /api/v1/appointments/:id/cancel (Owner only)
+// PATCH /api/v1/appointments/:id/cancel (Owner or Doctor)
 router.patch('/:id/cancel', authGuard, async (req, res, next) => {
   try {
     const appointment = await Appointment.findById(req.params.id);
@@ -119,14 +136,22 @@ router.patch('/:id/cancel', authGuard, async (req, res, next) => {
       });
     }
 
-    if (appointment.patientId.toString() !== req.user.id) {
+    const isDoctor = req.user.role === 'doctor';
+    if (!isDoctor && appointment.patientId.toString() !== req.user.id) {
       return res.status(403).json({
         success: false,
         message: 'Forbidden: you can only cancel your own appointments',
       });
     }
 
-    if (appointment.status !== 'booked') {
+    if (isDoctor) {
+      if (appointment.status === 'completed' || appointment.status === 'cancelled') {
+        return res.status(400).json({
+          success: false,
+          message: `Cannot cancel an appointment with status "${appointment.status}"`,
+        });
+      }
+    } else if (appointment.status !== 'booked') {
       return res.status(400).json({
         success: false,
         message: 'Only appointments with status "booked" can be cancelled',
