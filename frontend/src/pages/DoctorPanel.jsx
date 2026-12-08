@@ -11,6 +11,8 @@ import {
   Video,
   UserRound,
   Phone,
+  Search,
+  CheckCircle2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -43,11 +45,17 @@ function formatDate(dateInput) {
 }
 
 export default function DoctorPanel() {
-  const { token, role } = useAuth();
+  const { token, role, user } = useAuth();
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
   const [activeTab, setActiveTab] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [visitFilter, setVisitFilter] = useState('All');
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [actionId, setActionId] = useState(null);
+  const [confirmCancelId, setConfirmCancelId] = useState(null);
 
   useEffect(() => {
     if (role !== 'doctor') return;
@@ -80,7 +88,14 @@ export default function DoctorPanel() {
     return <Navigate to="/my-appointments" replace />;
   }
 
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3000);
+  };
+
   const handleAdvanceStatus = async (id, nextStatus) => {
+    setActionId(id);
+    setError('');
     try {
       const res = await fetch(`${API_URL}/api/v1/appointments/${id}/status`, {
         method: 'PATCH',
@@ -95,12 +110,17 @@ export default function DoctorPanel() {
       setAppointments((prev) =>
         prev.map((a) => (a._id === id ? { ...a, status: data.appointment.status } : a))
       );
+      showToast(`Appointment moved to ${data.appointment.status}`);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setActionId(null);
     }
   };
 
   const handleCancel = async (id) => {
+    setActionId(id);
+    setError('');
     try {
       const res = await fetch(`${API_URL}/api/v1/appointments/${id}/cancel`, {
         method: 'PATCH',
@@ -113,24 +133,56 @@ export default function DoctorPanel() {
       setAppointments((prev) =>
         prev.map((a) => (a._id === id ? { ...a, status: data.appointment.status } : a))
       );
+      setConfirmCancelId(null);
+      showToast('Appointment cancelled');
     } catch (err) {
       setError(err.message);
+    } finally {
+      setActionId(null);
     }
   };
 
+  const scopedAppointments = onlyMine && user?.name
+    ? appointments.filter((a) => a.doctorId?.name === user.name)
+    : appointments;
+
   const counts = {
-    total: appointments.length,
-    booked: appointments.filter((a) => a.status === 'booked').length,
-    active: appointments.filter(
+    total: scopedAppointments.length,
+    booked: scopedAppointments.filter((a) => a.status === 'booked').length,
+    active: scopedAppointments.filter(
       (a) => a.status === 'checked-in' || a.status === 'in-consultation'
     ).length,
-    completed: appointments.filter((a) => a.status === 'completed').length,
+    completed: scopedAppointments.filter((a) => a.status === 'completed').length,
+    cancelled: scopedAppointments.filter((a) => a.status === 'cancelled').length,
   };
 
-  const filtered =
-    activeTab === 'All'
-      ? appointments
-      : appointments.filter((a) => a.status === activeTab);
+  const tabCounts = {
+    All: scopedAppointments.length,
+    booked: counts.booked,
+    'checked-in': scopedAppointments.filter((a) => a.status === 'checked-in').length,
+    'in-consultation': scopedAppointments.filter((a) => a.status === 'in-consultation').length,
+    completed: counts.completed,
+    cancelled: counts.cancelled,
+  };
+
+  const q = searchQuery.trim().toLowerCase();
+  const filtered = scopedAppointments.filter((a) => {
+    if (activeTab !== 'All' && a.status !== activeTab) return false;
+    if (visitFilter !== 'All' && (a.visitType || 'in-clinic') !== visitFilter) return false;
+    if (q) {
+      const hay = [
+        a.appointmentNo,
+        a.patientId?.name,
+        a.patientId?.phone,
+        a.doctorId?.name,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
 
   return (
     <div className="page-container">
@@ -160,6 +212,75 @@ export default function DoctorPanel() {
           <span className="kpi-label">Completed</span>
           <span className="kpi-value kpi-green">{counts.completed}</span>
         </div>
+        <div className="kpi-card">
+          <span className="kpi-label">Cancelled</span>
+          <span className="kpi-value" style={{ color: '#64748b' }}>{counts.cancelled}</span>
+        </div>
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '10px',
+          alignItems: 'center',
+          marginBottom: '14px',
+        }}
+      >
+        <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: '340px' }}>
+          <Search
+            size={15}
+            style={{
+              position: 'absolute',
+              left: '12px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              color: '#94a3b8',
+            }}
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search patient, phone, or ID..."
+            style={{
+              width: '100%',
+              padding: '8px 12px 8px 34px',
+              borderRadius: '10px',
+              border: '1px solid #e2e8f0',
+              fontSize: '0.875rem',
+              backgroundColor: '#fff',
+            }}
+          />
+        </div>
+
+        <select
+          value={visitFilter}
+          onChange={(e) => setVisitFilter(e.target.value)}
+          aria-label="Filter by visit type"
+          style={{
+            padding: '8px 12px',
+            borderRadius: '10px',
+            border: '1px solid #e2e8f0',
+            fontSize: '0.875rem',
+            backgroundColor: '#fff',
+            color: '#334155',
+          }}
+        >
+          <option value="All">All Visit Types</option>
+          <option value="in-clinic">In-Clinic</option>
+          <option value="video">Video</option>
+        </select>
+
+        {user?.name && (
+          <button
+            type="button"
+            className={`tab-btn ${onlyMine ? 'active' : ''}`}
+            onClick={() => setOnlyMine((v) => !v)}
+          >
+            {onlyMine ? 'My Appointments' : 'All Doctors'}
+          </button>
+        )}
       </div>
 
       <div className="tab-bar">
@@ -170,10 +291,26 @@ export default function DoctorPanel() {
             className={`tab-btn ${activeTab === tab ? 'active' : ''}`}
             onClick={() => setActiveTab(tab)}
           >
-            {tab}
+            {tab} ({tabCounts[tab] ?? 0})
           </button>
         ))}
       </div>
+
+      {toast && (
+        <div
+          className="alert"
+          role="status"
+          style={{
+            backgroundColor: '#f0fdf4',
+            color: '#15803d',
+            border: '1px solid #bbf7d0',
+            marginBottom: '16px',
+          }}
+        >
+          <CheckCircle2 size={18} />
+          <span>{toast}</span>
+        </div>
+      )}
 
       {loading && (
         <div className="state-box">
@@ -266,24 +403,60 @@ export default function DoctorPanel() {
 
                 {(next || (appt.status !== 'completed' && appt.status !== 'cancelled')) && (
                   <div className="appt-card-footer" style={{ display: 'flex', gap: '8px' }}>
-                    {next && (
-                      <button
-                        type="button"
-                        className="btn-primary btn-full"
-                        onClick={() => handleAdvanceStatus(appt._id, next)}
-                      >
-                        <span>Move to {next}</span>
-                        <ArrowRight size={15} />
-                      </button>
-                    )}
-                    {appt.status !== 'completed' && appt.status !== 'cancelled' && (
-                      <button
-                        type="button"
-                        className="btn-cancel-appt"
-                        onClick={() => handleCancel(appt._id)}
-                      >
-                        Cancel
-                      </button>
+                    {confirmCancelId === appt._id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-cancel-appt"
+                          style={{ flex: 1 }}
+                          disabled={actionId === appt._id}
+                          onClick={() => handleCancel(appt._id)}
+                        >
+                          {actionId === appt._id ? (
+                            <Loader2 size={14} className="spin" />
+                          ) : (
+                            'Confirm Cancel'
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="tab-btn"
+                          disabled={actionId === appt._id}
+                          onClick={() => setConfirmCancelId(null)}
+                        >
+                          Keep
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {next && (
+                          <button
+                            type="button"
+                            className="btn-primary btn-full"
+                            disabled={actionId === appt._id}
+                            onClick={() => handleAdvanceStatus(appt._id, next)}
+                          >
+                            {actionId === appt._id ? (
+                              <Loader2 size={15} className="spin" />
+                            ) : (
+                              <>
+                                <span>Move to {next}</span>
+                                <ArrowRight size={15} />
+                              </>
+                            )}
+                          </button>
+                        )}
+                        {appt.status !== 'completed' && appt.status !== 'cancelled' && (
+                          <button
+                            type="button"
+                            className="btn-cancel-appt"
+                            disabled={actionId === appt._id}
+                            onClick={() => setConfirmCancelId(appt._id)}
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 )}

@@ -1,0 +1,23 @@
+### 1. Get Doctors (1st call = X-Cache: MISS, 2nd call = X-Cache: HIT)
+GET http://localhost:5001/api/v1/doctors
+
+### 2. Patient Login (copy the returned token)
+POST http://localhost:5001/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "demo@gmail.com",
+  "password": "123456"
+}
+
+### 3. Book Appointment (201 Created, then run again for 409 Conflict)
+POST http://localhost:5001/api/v1/appointments
+Content-Type: application/json
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZiMTdjM2JlYmRhMmRhODFjYjhmMjIyZSIsInJvbGUiOiJwYXRpZW50IiwiaWF0IjoxNzk2NzIxOTExLCJleHAiOjE3OTY3MjU1MTF9.LFCC5OSP5s0JpWhl90c5Y0hkFKxOfoNoj-rz2SuVQ80
+
+{
+  "doctorId": "6b17c1efd257161078f05d60",
+  "date": "2026-12-25",
+  "timeSlot": "10:00",
+  "visitType": "video"
+}
